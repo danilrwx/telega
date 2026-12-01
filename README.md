@@ -1,6 +1,20 @@
-# Telega
+<div align="center">
 
-**Telegram for your terminal.** Catch up on unread chats, find anything in your history, and reply with Vim-style keys. Runs on macOS, Linux, and OpenBSD, including the Pomera DM250.
+<img src="docs/img/logo.svg" width="96" alt="telega">
+
+# Telegram for your terminal.
+
+Catch up on unread chats, find anything in your history, and reply with
+Vim-style keys. Runs on macOS, Linux, and OpenBSD, including the Pomera DM250.
+
+[![ci](https://github.com/danilrwx/telega/actions/workflows/ci.yml/badge.svg)](https://github.com/danilrwx/telega/actions/workflows/ci.yml)
+[![go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/danilrwx/telega?label=release)](https://github.com/danilrwx/telega/releases/latest)
+
+[Install](#install) · [What you can do](#what-you-can-do) · [Sign in](#sign-in) · [Keys and setup](docs/usage.md) · [Memory](docs/memory.md)
+
+</div>
 
 **About 13 MiB of RAM** in the text-mode chat demo on Linux x86-64. [Memory measurements](docs/memory.md)
 
