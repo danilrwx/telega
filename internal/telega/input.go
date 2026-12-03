@@ -3,6 +3,7 @@ package telega
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/danilrwx/telega/tui"
@@ -132,7 +133,39 @@ func lastLineStart(text []rune) int {
 	return 0
 }
 
+// quitWindow is how soon a second Ctrl+C has to follow the first to quit.
+const quitWindow = 2 * time.Second
+
+// input takes a key and says whether to go on. Ctrl+C once is a step back, as
+// Escape is; twice in a row it quits. A hand that rests on it by habit does
+// not end a client that is meant to stay.
 func (a *app) input(k key, out chan<- request) bool {
+	switch k.name {
+	case "quit":
+		if time.Since(a.quitAsked) < quitWindow {
+			return false
+		}
+
+		a.quitAsked = time.Now()
+
+		// Where Escape itself would quit, at the very top, the first Ctrl+C
+		// only puts the client away, if it is kept somewhere.
+		if !a.handle(key{name: "escape"}, out) {
+			putAway()
+		}
+
+		a.status = "Ctrl+C again to quit"
+
+		return true
+	case "focus", "blur":
+	default:
+		a.quitAsked = time.Time{}
+	}
+
+	return a.handle(k, out)
+}
+
+func (a *app) handle(k key, out chan<- request) bool {
 	defer a.keepUnreadSelection()
 
 	if k.name == "newline" && !a.composing {
@@ -147,10 +180,6 @@ func (a *app) input(k key, out chan<- request) bool {
 
 	if a.noticeStatusVisible {
 		a.noticeStatus = ""
-	}
-
-	if k.name == "quit" {
-		return false
 	}
 
 	if a.updateDialog != nil {
@@ -650,7 +679,7 @@ func (a *app) input(k key, out chan<- request) bool {
 			return true
 		}
 
-		return false
+		return putAway()
 	case "up":
 		a.moveChat(-1)
 	case "down":

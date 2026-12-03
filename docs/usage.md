@@ -101,6 +101,8 @@ Interface colors come from the terminal’s ANSI palette and follow changes to t
 
 Set `TUI_CHAT_STATUS_FILE` to a path in an existing directory to publish `unread mentions` for a status bar. The counts cover the loaded dialog page, regardless of filters, and include chats marked unread manually. Telega updates the file while running, including when tmux is detached, and removes it when status is unavailable or on normal exit. With status publishing enabled inside tmux, Telega marks messages read automatically only when its pane is active in an attached session.
 
+`Ctrl+C` once is a step back, as `Esc` is; twice in a row it quits. Set `TUI_QUIT_COMMAND` for a client kept running behind a terminal multiplexer: `q` and `Esc` in the chat list then run that command in place of quitting. With `TUI_QUIT_COMMAND='tmux detach-client'` they close the tmux popup Telega is shown in, and it goes on receiving messages and counting what is unread.
+
 ## Account and data
 
 Telega connects directly to Telegram over MTProto through [gotd](https://github.com/gotd/td). It stores credentials and the reusable session in private files under `${XDG_DATA_HOME:-$HOME/.local/share}/telega`. Notifications can show the sender or chat but omit the message text.

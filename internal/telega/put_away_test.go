@@ -31,3 +31,32 @@ func TestQuitCommandIsRunInPlaceOfQuitting(t *testing.T) {
 
 	t.Fatal("the command did not run")
 }
+
+func TestCtrlCOnceIsAStepBackAndTwiceQuits(t *testing.T) {
+	t.Setenv("TUI_QUIT_COMMAND", "")
+
+	a := app{ready: true}
+	requests := make(chan request, 4)
+
+	if !a.input(key{name: "quit"}, requests) || a.status != "Ctrl+C again to quit" {
+		t.Fatalf("one Ctrl+C quit, or said nothing: %q", a.status)
+	}
+
+	// Another key in between, and it is one Ctrl+C again.
+	a.input(key{name: "down"}, requests)
+
+	if !a.input(key{name: "quit"}, requests) {
+		t.Fatal("two Ctrl+C with a key between them quit")
+	}
+
+	if a.input(key{name: "quit"}, requests) {
+		t.Fatal("two Ctrl+C in a row did not quit")
+	}
+
+	// Too late is once again.
+	a.quitAsked = time.Now().Add(-3 * time.Second)
+
+	if !a.input(key{name: "quit"}, requests) {
+		t.Fatal("a Ctrl+C long after the first quit")
+	}
+}

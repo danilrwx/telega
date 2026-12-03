@@ -10,6 +10,8 @@ import (
 )
 
 type app struct {
+	// quitAsked is when Ctrl+C was last pressed: a second one soon after quits.
+	quitAsked                                      time.Time
 	pendingUpdate                                  *tui.UpdateDialog
 	startUpdate                                    func(*tui.UpdateDialog)
 	updateDialog                                   *tui.UpdateDialog
