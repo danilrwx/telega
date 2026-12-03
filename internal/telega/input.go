@@ -669,7 +669,7 @@ func (a *app) input(k key, out chan<- request) bool {
 		}
 	case "":
 		if k.text == "q" {
-			return false
+			return putAway()
 		}
 
 		switch k.text {
