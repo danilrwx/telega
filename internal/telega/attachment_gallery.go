@@ -202,7 +202,7 @@ func (a *app) paintAttachmentGallery(b *strings.Builder, label func(int, int, in
 
 	columns, lines := 1, 1
 
-	grid := gallery.tab == 0 && a.inlineImages != nil && rows-4 >= galleryCellHeight && width >= 2*galleryCellWidth
+	grid := gallery.tab == 0 && a.inlineImages.Enabled() && rows-4 >= galleryCellHeight && width >= 2*galleryCellWidth
 	if grid {
 		columns, lines = min(8, width/galleryCellWidth), galleryCellHeight
 	}

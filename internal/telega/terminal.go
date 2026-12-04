@@ -197,14 +197,12 @@ func Run(opts Options) error {
 		}()
 	}
 
-	output := io.Writer(os.Stdout)
+	// Always there, drawing or not: a client started behind a multiplexer has
+	// no terminal yet, and gets one that can draw when somebody looks at it.
+	a.inlineImages = tui.NewImageOutput(os.Stdout)
+	defer a.inlineImages.Clear()
 
-	a.inlineImages = tui.NewInlineImages(os.Stdout)
-	if a.inlineImages != nil {
-		defer a.inlineImages.Clear()
-
-		output = a.inlineImages
-	}
+	output := io.Writer(a.inlineImages)
 
 	var displayedImage *tui.TerminalImage
 

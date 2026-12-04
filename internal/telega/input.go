@@ -175,6 +175,13 @@ func (a *app) handle(k key, out chan<- request) bool {
 	switch k.name {
 	case "focus", "blur":
 		a.focused = k.name == "focus"
+
+		// Looked at again, perhaps from another terminal: one that can draw
+		// where the last could not, or the other way round.
+		if a.focused && a.inlineImages != nil {
+			a.inlineImages.Refresh()
+		}
+
 		return true
 	}
 

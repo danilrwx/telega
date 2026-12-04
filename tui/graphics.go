@@ -53,21 +53,32 @@ func queryTmuxGraphics() graphicsModes {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 
-	output, err := exec.CommandContext(ctx, "tmux", "display-message", "-p", "-t", pane, "#{client_termname}|#{allow-passthrough}|#{sixel_support}|#{client_termfeatures}|#{focus-events}").Output()
+	output, err := exec.CommandContext(ctx, "tmux", "display-message", "-p", "-t", pane, "#{client_termname}|#{allow-passthrough}|#{sixel_support}|#{client_termfeatures}|#{focus-events}|#{client_termtype}").Output()
 	if err != nil {
 		return graphicsModes{}
 	}
 
-	fields := strings.Split(strings.TrimSpace(string(output)), "|")
-	if len(fields) != 5 {
+	return parseTmuxGraphics(strings.TrimSpace(string(output)))
+}
+
+// parseTmuxGraphics reads what tmux says of the terminal it is shown in. The
+// name is what TERM said when the client attached, and over SSH it is often
+// plain xterm-256color, whatever the terminal is; the type is what the terminal
+// answered when tmux asked it, "kitty(0.42.1)", and that is believed as well.
+func parseTmuxGraphics(output string) graphicsModes {
+	fields := strings.SplitN(output, "|", 6)
+	if len(fields) != 6 {
 		return graphicsModes{}
 	}
 
+	passthrough := fields[1] == "on" || fields[1] == "all"
+	kitty := fields[0] == "xterm-kitty" || strings.HasPrefix(fields[5], "kitty(")
+	foot := fields[0] == "foot" || strings.HasPrefix(fields[0], "foot-") || strings.HasPrefix(fields[5], "foot(")
+
 	return graphicsModes{
-		kitty: fields[0] == "xterm-kitty" && (fields[1] == "on" || fields[1] == "all"),
+		kitty: kitty && passthrough,
 		sixel: fields[2] == "1" && slices.Contains(strings.Split(fields[3], ","), "sixel"),
 		// Focus reports let clients restore graphics after tmux redraws a switched pane.
-		sixelPassthrough: fields[4] == "1" && (fields[0] == "foot" || strings.HasPrefix(fields[0], "foot-")) &&
-			(fields[1] == "on" || fields[1] == "all"),
+		sixelPassthrough: fields[4] == "1" && foot && passthrough,
 	}
 }

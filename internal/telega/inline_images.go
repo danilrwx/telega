@@ -176,7 +176,7 @@ func (a *app) renderAvatar(file *attachment, peer peerKey, name string) ([2]stri
 }
 
 func (a *app) loadVisibleImages(out chan<- request) {
-	if a.inlineImages == nil || a.inlineLoading || !a.open || a.pending != "" || a.transcript != nil || len(out) == cap(out) {
+	if !a.inlineImages.Enabled() || a.inlineLoading || !a.open || a.pending != "" || a.transcript != nil || len(out) == cap(out) {
 		return
 	}
 
