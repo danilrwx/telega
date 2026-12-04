@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// ClipboardCommands reads a clipboard format from Wayland or X11.
+// ClipboardCommands reads a clipboard format from Wayland or X11, or, where
+// there is no display, with whichever of their tools is installed.
 func ClipboardCommands(ctx context.Context, mime string) []*exec.Cmd {
 	var commands []*exec.Cmd
 	if os.Getenv("WAYLAND_DISPLAY") != "" {
@@ -21,6 +22,24 @@ func ClipboardCommands(ctx context.Context, mime string) []*exec.Cmd {
 		}
 
 		commands = append(commands, exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-t", target, "-o"))
+	}
+
+	// A machine reached over SSH has no display, and may still have the tools:
+	// a program that leads there puts its own under these names, and they
+	// answer from the clipboard of the computer one sits at.
+	if len(commands) == 0 {
+		target := mime
+		if mime == "text" {
+			target = "UTF8_STRING"
+		}
+
+		if _, err := exec.LookPath("wl-paste"); err == nil {
+			commands = append(commands, exec.CommandContext(ctx, "wl-paste", "--no-newline", "--type", mime))
+		}
+
+		if _, err := exec.LookPath("xclip"); err == nil {
+			commands = append(commands, exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-t", target, "-o"))
+		}
 	}
 
 	return commands
