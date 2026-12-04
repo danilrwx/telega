@@ -155,10 +155,8 @@ func Run(opts Options) error {
 	defer a.persistDraft()
 	defer a.cancelHistory()
 
-	a.console = slices.Contains([]string{"vt100", "vt220", "linux", "rcons-color", "wsvt25"}, os.Getenv("TERM"))
-	reactionMode := os.Getenv("TELEGA_REACTIONS")
-
-	a.textReactions = reactionMode == "text" || reactionMode != "emoji" && (a.console || os.Getenv("COLORTERM") == "")
+	a.console = textConsole(os.Getenv("TERM"))
+	a.textReactions = textReactions(os.Getenv("TELEGA_REACTIONS"), os.Getenv("TERM"), tmuxClientTerm(ctx, os.Getenv("TMUX_PANE")))
 
 	noticeChecks := make(chan noticeCheck, 16)
 
@@ -472,6 +470,45 @@ func Run(opts Options) error {
 			}
 		}
 	}
+}
+
+// textConsole says whether a terminal of this name is a text console: one
+// that has no emoji to draw with.
+func textConsole(term string) bool {
+	return slices.Contains([]string{"vt100", "vt220", "linux", "rcons-color", "wsvt25"}, term)
+}
+
+// textReactions says whether reactions are written as text labels. As asked
+// with TELEGA_REACTIONS, or else on a text console only: the one Telega runs
+// on, or the one tmux is shown on. An empty COLORTERM used to count as a
+// console too, and it is empty on every machine reached over SSH.
+func textReactions(mode, term, outer string) bool {
+	switch mode {
+	case "text":
+		return true
+	case "emoji":
+		return false
+	}
+
+	return textConsole(term) || textConsole(outer)
+}
+
+// tmuxClientTerm is the name of the terminal tmux is shown on, for a Telega
+// in the pane; empty outside tmux and where nobody is attached.
+func tmuxClientTerm(ctx context.Context, pane string) string {
+	if pane == "" {
+		return ""
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+
+	data, err := exec.CommandContext(ctx, "tmux", "-N", "display-message", "-p", "-t", pane, "#{client_termname}").Output()
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(string(data))
 }
 
 // Focus escape sequences can be missing in nested tmux sessions, especially

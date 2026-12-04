@@ -97,7 +97,7 @@ Recording and playback need FFmpeg with PulseAudio support, including PipeWire�
 
 Open settings with `Alt+S`, move with `j` / `k` or the arrows, and change the selected setting with `Enter`. You can choose a full-width chat, show or hide names and avatars in direct messages, and right-align outgoing messages. Choices persist between sessions. Press `h` to return to the chat list.
 
-Interface colors come from the terminal’s ANSI palette and follow changes to that palette immediately, without restarting Telega. Selection uses reverse video. The text console uses text reaction labels. Desktop integration supports clipboard images, system openers, and notifications where available. With bell monitoring enabled, tmux can highlight windows with new Telegram alerts.
+Interface colors come from the terminal’s ANSI palette and follow changes to that palette immediately, without restarting Telega. Selection uses reverse video. A text console, seen directly or through tmux, gets text reaction labels; `TELEGA_REACTIONS=emoji` or `text` chooses by hand. Desktop integration supports clipboard images, system openers, and notifications where available. With bell monitoring enabled, tmux can highlight windows with new Telegram alerts.
 
 Set `TUI_CHAT_STATUS_FILE` to a path in an existing directory to publish `unread mentions` for a status bar. The counts cover the loaded dialog page, regardless of filters, and include chats marked unread manually. Telega updates the file while running, including when tmux is detached, and removes it when status is unavailable or on normal exit. With status publishing enabled inside tmux, Telega marks messages read automatically only when its pane is active in an attached session.
 

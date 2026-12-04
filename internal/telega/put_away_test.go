@@ -60,3 +60,26 @@ func TestCtrlCOnceIsAStepBackAndTwiceQuits(t *testing.T) {
 		t.Fatal("a Ctrl+C long after the first quit")
 	}
 }
+
+func TestReactionsAreTextOnlyOnATextConsole(t *testing.T) {
+	for _, c := range []struct {
+		mode, term, outer string
+		text              bool
+	}{
+		// Over SSH and under tmux: no COLORTERM, and still a terminal with emoji.
+		{"", "xterm-256color", "", false},
+		{"", "tmux-256color", "xterm-256color", false},
+		{"", "tmux-256color", "", false},
+		// A console, seen directly or through tmux.
+		{"", "linux", "", true},
+		{"", "wsvt25", "", true},
+		{"", "tmux-256color", "vt220", true},
+		// Asked for by name.
+		{"emoji", "linux", "", false},
+		{"text", "xterm-kitty", "", true},
+	} {
+		if got := textReactions(c.mode, c.term, c.outer); got != c.text {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
