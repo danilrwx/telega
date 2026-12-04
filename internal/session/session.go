@@ -60,6 +60,10 @@ func Load() (Account, error) {
 		return Account{}, fmt.Errorf("%s must be a private directory (chmod 700)", dir)
 	}
 
+	if err := lock(dir); err != nil {
+		return Account{}, err
+	}
+
 	id, idSet := os.LookupEnv("TELEGA_API_ID")
 
 	hash, hashSet := os.LookupEnv("TELEGA_API_HASH")
