@@ -133,7 +133,7 @@ func TestPhotoAndCustomReactionInConversation(t *testing.T) {
 		t.Fatalf("missing inline images inside Telega conversation: %q", text)
 	}
 
-	a.input(key{name: "alt+s"}, nil)
+	a.input(key{text: "S"}, nil)
 	a.input(key{name: "enter"}, nil)
 	a.input(key{name: "escape"}, nil)
 
@@ -272,7 +272,7 @@ func TestDirectAvatarDisplaySettings(t *testing.T) {
 	}
 
 	a.toggleDisplaySetting()
-	a.input(key{name: "alt+s"}, nil)
+	a.input(key{text: "S"}, nil)
 	a.input(key{text: "j"}, nil)
 	a.input(key{name: "enter"}, nil)
 	a.input(key{name: "escape"}, nil)

@@ -208,7 +208,7 @@ func TestDMDisplaySettingsAlignOutgoingAndHideNames(t *testing.T) {
 		t.Fatal("default layout should retain names and left-aligned messages")
 	}
 
-	a.input(key{name: "alt+s"}, nil)
+	a.input(key{text: "S"}, nil)
 	a.input(key{text: "j"}, nil)
 	a.input(key{name: "enter"}, nil)
 	a.input(key{text: "j"}, nil)
@@ -251,7 +251,7 @@ func TestHideChatListWhenOpen(t *testing.T) {
 		t.Fatal("the sidebar should be visible by default")
 	}
 
-	a.input(key{name: "alt+s"}, nil)
+	a.input(key{text: "S"}, nil)
 
 	for range displaySettingsCount - 1 {
 		a.input(key{text: "j"}, nil)

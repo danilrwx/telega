@@ -140,11 +140,15 @@ func (p *screenPainter) paint(w io.Writer, a *app, cols, rows int) error {
 			keys = strings.Replace(keys, "Tab archive", "Tab folders", 1)
 		}
 
-		keys = "x actions  L chat link  " + keys + "  Alt+S settings"
+		keys = "F1 keys  x actions  L chat link  " + keys + "  S settings"
 	}
 
 	if a.open && !a.demo && a.thread == nil {
 		keys += "  x actions"
+	}
+
+	if a.open {
+		keys = "F1 keys  " + keys
 	}
 
 	if a.open && !a.demo && len(a.log) > 0 && a.log[a.offset].poll != nil {
@@ -589,7 +593,7 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 		return tui.DialogPopup{}
 	}
 
-	if a.updateDialog == nil && a.transcript == nil && !a.settingsOpen && a.filePicker == nil && a.textAttachmentPrompt == nil && a.attachmentTitle == "" && a.reactionAuthors == nil && len(a.confirmDelete) == 0 && a.forwardIDs == nil && a.messageSearch == nil && !a.chatPicker && !a.reactionPickerOpen && len(a.linkChoices) == 0 && a.chatActions == nil && a.pins == nil && a.pollDialog == nil && a.chatLink == nil {
+	if a.help == nil && a.updateDialog == nil && a.transcript == nil && !a.settingsOpen && a.filePicker == nil && a.textAttachmentPrompt == nil && a.attachmentTitle == "" && a.reactionAuthors == nil && len(a.confirmDelete) == 0 && a.forwardIDs == nil && a.messageSearch == nil && !a.chatPicker && !a.reactionPickerOpen && len(a.linkChoices) == 0 && a.chatActions == nil && a.pins == nil && a.pollDialog == nil && a.chatLink == nil {
 		return tui.DialogPopup{}
 	}
 
@@ -599,7 +603,10 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 
 	var choices []string
 
-	if a.settingsOpen {
+	if a.help != nil {
+		dialogTitle, dialogHint = "Keys", "jk scroll  any other key closes"
+		choices, dialogIndex = a.help, a.helpIndex
+	} else if a.settingsOpen {
 		dialogTitle, dialogHint, dialogStatus = "Settings", "jk choose  Enter change  Esc back", a.status
 		choices, dialogIndex = a.display.rows(), a.settingsCursor
 	} else if dialog := a.reactionAuthors; dialog != nil {
@@ -637,6 +644,8 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 
 	content := func(width, height int, row func(string, bool, bool, bool)) {
 		switch {
+		case a.help != nil:
+			tui.ListDialog(dialogTitle, choices, dialogIndex, width, height, dialogStatus, dialogHint, row)
 		case a.updateDialog != nil:
 			a.updateDialog.Render(width, height, row)
 		case a.chatLink != nil:

@@ -10,6 +10,10 @@ import (
 )
 
 type app struct {
+	// help is the list of keys for where one is, while it is shown, and the
+	// row it is at.
+	help      []string
+	helpIndex int
 	// quitAsked is when Ctrl+C was last pressed: a second one soon after quits.
 	quitAsked                                      time.Time
 	pendingUpdate                                  *tui.UpdateDialog
@@ -107,33 +111,36 @@ type app struct {
 	forwardConfirm                                 bool
 	forwardTo                                      chat
 	copyText                                       string
-	authors                                        map[peerKey]string
-	authorAvatars                                  map[peerKey]*attachment
-	authorLookup                                   bool
-	autoReadPending                                bool
-	autoReadVisible                                func() bool
-	lastAutoRead                                   chatPosition
-	historyRoom, prefetchAnchor                    int
-	historyDue                                     time.Time
-	historySeq                                     uint64
-	historyCancel                                  context.CancelFunc
-	prefetching                                    bool
-	jumps                                          []chatPosition
-	jumpOrigin                                     chatPosition
-	messageSearch                                  *tui.MessageSearch
-	messageSearchScope                             chat
-	messageSearchHits                              []messageHit
-	messageSearchCursor                            messageSearchCursor
-	attachmentGallery                              *attachmentGallery
-	voiceRequested                                 bool
-	voice                                          *voiceRecording
-	playback                                       *voicePlayback
-	chatLink                                       *chatLinkDialog
-	pollDialog                                     *pollDialog
-	pins                                           *pinDialog
-	chatActions                                    *chatActionDialog
-	transcript                                     *voiceTranscript
-	voiceTranscripts                               map[chatPosition]*voiceTranscript
+	// copyNote is what to say once copyText is on the clipboard; empty for the
+	// text of a message.
+	copyNote                    string
+	authors                     map[peerKey]string
+	authorAvatars               map[peerKey]*attachment
+	authorLookup                bool
+	autoReadPending             bool
+	autoReadVisible             func() bool
+	lastAutoRead                chatPosition
+	historyRoom, prefetchAnchor int
+	historyDue                  time.Time
+	historySeq                  uint64
+	historyCancel               context.CancelFunc
+	prefetching                 bool
+	jumps                       []chatPosition
+	jumpOrigin                  chatPosition
+	messageSearch               *tui.MessageSearch
+	messageSearchScope          chat
+	messageSearchHits           []messageHit
+	messageSearchCursor         messageSearchCursor
+	attachmentGallery           *attachmentGallery
+	voiceRequested              bool
+	voice                       *voiceRecording
+	playback                    *voicePlayback
+	chatLink                    *chatLinkDialog
+	pollDialog                  *pollDialog
+	pins                        *pinDialog
+	chatActions                 *chatActionDialog
+	transcript                  *voiceTranscript
+	voiceTranscripts            map[chatPosition]*voiceTranscript
 }
 
 func (a *app) ask(out chan<- request, req request) {

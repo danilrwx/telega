@@ -349,10 +349,35 @@ func (a *app) handle(k key, out chan<- request) bool {
 		return true
 	}
 
+	// The keys, for where one is. Any key but the ones that scroll puts it away.
+	if a.help != nil {
+		k = commandKey(k)
+		switch {
+		case k.name == "up" || k.text == "k":
+			a.helpIndex = max(0, a.helpIndex-1)
+		case k.name == "down" || k.text == "j":
+			a.helpIndex = min(len(a.help)-1, a.helpIndex+1)
+		case k.name == "pageup":
+			a.helpIndex = max(0, a.helpIndex-8)
+		case k.name == "pagedown":
+			a.helpIndex = min(len(a.help)-1, a.helpIndex+8)
+		default:
+			a.help = nil
+		}
+
+		return true
+	}
+
+	if k.name == "f1" {
+		a.help, a.helpIndex = a.helpRows(), 0
+
+		return true
+	}
+
 	if a.settingsOpen {
 		k = commandKey(k)
 		switch {
-		case k.name == "escape" || k.name == "alt+s" || k.text == "q":
+		case k.name == "escape" || k.text == "S" || k.text == "q":
 			a.settingsOpen = false
 		case k.name == "up" || k.text == "k":
 			a.settingsCursor = max(0, a.settingsCursor-1)
@@ -365,9 +390,11 @@ func (a *app) handle(k key, out chan<- request) bool {
 		return true
 	}
 
+	// A picture of a part of the screen, into the chat that is open.
 	if k.name == "alt+s" && !a.composing && !a.searching {
-		a.settingsOpen = true
-		a.status = ""
+		if a.open && !a.demo && a.pending == "" {
+			a.ask(out, request{kind: "screenshot", chat: a.currentChat()})
+		}
 
 		return true
 	}
@@ -635,9 +662,9 @@ func (a *app) handle(k key, out chan<- request) bool {
 					a.beginAttachment(k.text == "A")
 				}
 			case "S":
-				if !a.demo && a.pending == "" {
-					a.ask(out, request{kind: "screenshot", chat: a.currentChat()})
-				}
+				a.settingsOpen, a.status = true, ""
+			case "Y":
+				a.copyMessageLink()
 			case "m":
 				if !a.demo && a.pending == "" && len(a.log) > 0 {
 					a.ask(out, request{kind: "markRead", chat: a.currentChat(), anchor: a.log[a.offset].id})
@@ -711,10 +738,12 @@ func (a *app) handle(k key, out chan<- request) bool {
 		switch k.text {
 		case "f":
 			a.unreadOnly, a.status = !a.unreadOnly, ""
-		case "r":
+		case "r", "R":
 			if !a.demo && a.pending == "" {
 				a.ask(out, request{kind: "chats", page: dialogPage{folder: a.dialogPage.folder, filter: a.dialogPage.filter}})
 			}
+		case "S":
+			a.settingsOpen, a.status = true, ""
 		case "A":
 			if !a.demo && a.pending == "" && slices.Contains(a.visibleChats(), a.selected) {
 				a.ask(out, request{kind: "archiveChat", chat: a.currentChat(), page: dialogPage{folder: a.currentChat().folder}})

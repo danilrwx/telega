@@ -75,7 +75,7 @@ func (a *app) chatActionsInput(k key, out chan<- request) {
 			a.pinSelected(out, code == "pinMessage")
 			return
 		case "copyChatLink":
-			a.copyText = "https://t.me/" + url.PathEscape(d.chat.username)
+			a.copyText, a.copyNote = "https://t.me/"+url.PathEscape(d.chat.username), "Copied the link to the chat"
 			return
 		}
 

@@ -409,11 +409,8 @@ func Run(opts Options) error {
 
 		if text := a.copyText; text != "" {
 			a.copyText = ""
-			if err := copyClipboard(ctx, os.Stdout, text); err != nil {
-				a.status = err.Error()
-			} else {
-				a.status = "Copied message text"
-			}
+			a.status = a.copied(copyClipboard(ctx, os.Stdout, text))
+			a.copyNote = ""
 		}
 
 		target, external := a.openTarget, a.openExternal != ""

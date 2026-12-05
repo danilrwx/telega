@@ -6,7 +6,9 @@
 
 | Keys | Action |
 | --- | --- |
+| `F1` | The keys for where you are: among the chats, in a chat, or writing. Any key closes the list |
 | `j` / `k`, `l` / `h` | Move, open, and go back |
+| `R` in the chat list | Refresh |
 | `Ctrl+N` / `Ctrl+P` | Switch chats |
 | `f` in the chat list | Filter unread chats |
 | `Tab` / `Shift+Tab` in the chat list | Move between Chats, Archive, and Telegram folders |
@@ -74,6 +76,7 @@ Select a poll and press `Enter` to view options and results. Use `Space` to sele
 ## Media and reactions
 
 - **Gallery** — `V` opens the chat’s full media history. `Tab` switches between media, files, links, music, and voice messages. Move with the arrows or `hjkl`, load older items with `PgDn`, open with `Enter`, or jump to the message with `g`.
+- **Copy** — `y` copies the text of the selected message and `Y` the link to it, where its chat gives messages links: channels and the groups built on them.
 - **Photos and attachments** — `o` opens the selected attachment. For an image preview, press `o` again to open the system viewer or `Esc` to close it. Video details appear when Telegram provides them. Downloads are cached under `${XDG_CACHE_HOME:-$HOME/.cache}/telega/attachments`.
 - **Reactions** — `z` opens quick reactions, `←` / `→` browse reactions already on the message, and `Tab` opens the catalog. Choose with `Enter` and choose again to remove. `Shift+Z` shows who reacted when Telegram provides the list. `Ctrl+O` previews an available custom emoji in the catalog.
 
@@ -83,6 +86,7 @@ Kitty and Sixel terminals can show inline attachments, gallery thumbnails, avata
 
 | Keys | Action |
 | --- | --- |
+| `Alt+S` in a chat | Attach a picture of a part of the screen (Wayland) |
 | `Alt+V` | Record from the default microphone |
 | `Enter` / `Alt+V`, `Esc` while recording | Keep the recording as a draft or discard it |
 | `o` in chat or `Enter` in the gallery or draft | Play a voice recording |
@@ -95,7 +99,7 @@ Recording and playback need FFmpeg with PulseAudio support, including PipeWire�
 
 ## Settings and tmux
 
-Open settings with `Alt+S`, move with `j` / `k` or the arrows, and change the selected setting with `Enter`. You can choose a full-width chat, show or hide names and avatars in direct messages, and right-align outgoing messages. Choices persist between sessions. Press `h` to return to the chat list.
+Open settings with `S`, move with `j` / `k` or the arrows, and change the selected setting with `Enter`. You can choose a full-width chat, show or hide names and avatars in direct messages, and right-align outgoing messages. Choices persist between sessions. Press `h` to return to the chat list.
 
 Interface colors come from the terminal’s ANSI palette and follow changes to that palette immediately, without restarting Telega. Selection uses reverse video. A text console, seen directly or through tmux, gets text reaction labels; `TELEGA_REACTIONS=emoji` or `text` chooses by hand. Desktop integration supports clipboard images, system openers, and notifications where available. With bell monitoring enabled, tmux can highlight windows with new Telegram alerts.
 
