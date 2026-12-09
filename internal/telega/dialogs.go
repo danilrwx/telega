@@ -184,6 +184,9 @@ func (c dialogCursor) available() bool {
 }
 
 func loadDialogPage(ctx context.Context, api *tg.Client, page dialogPage) ([]chat, dialogCursor, error) {
+	ctx, cancel := context.WithTimeout(ctx, telegramRPCTimeout)
+	defer cancel()
+
 	if page.filter != nil {
 		return loadFolderPage(ctx, api, *page.filter, page.cursor.custom)
 	}
@@ -238,23 +241,27 @@ func (a *app) receiveDialogs(out chan<- request, e serverEvent) {
 
 	a.chats, a.selected, a.dialogPage = e.chats, selected, e.page
 	a.dialogsLoaded = true
+	a.folderPickerChat = peerKey{}
 
 	a.status = e.text
-	if a.resumeChat.id != 0 {
-		i := slices.IndexFunc(a.chats, func(c chat) bool { return c.key == a.resumeChat })
+	if a.resumeChat.key.id != 0 {
+		i := slices.IndexFunc(a.chats, func(c chat) bool { return c.key == a.resumeChat.key })
 
-		a.resumeChat = peerKey{}
-		if i >= 0 {
-			if a.resumeThread != nil {
-				a.selected, a.open, a.thread = i, true, a.resumeThread
-				a.threadReturnID, a.threadJumpBase = a.resumeReturnID, len(a.jumps)
-				a.ask(out, request{kind: "history", chat: a.currentChat()})
-			} else {
-				a.openChat(out, i)
-			}
+		if i < 0 {
+			i = len(a.chats)
+			a.chats = append(a.chats, a.resumeChat)
+			a.folderPickerChat = a.resumeChat.key
 		}
 
-		a.resumeThread = nil
+		if a.resumeThread != nil {
+			a.selected, a.open, a.thread = i, true, a.resumeThread
+			a.threadReturnID, a.threadJumpBase = a.resumeReturnID, len(a.jumps)
+			a.ask(out, request{kind: "history", chat: a.currentChat()})
+		} else {
+			a.openChat(out, i)
+		}
+
+		a.resumeChat, a.resumeThread = chat{}, nil
 	}
 }
 

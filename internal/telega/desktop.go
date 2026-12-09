@@ -252,7 +252,7 @@ func downloadAttachment(ctx context.Context, client *telegram.Client, req reques
 	file := req.attachment
 
 	return file.cacheDownload(func(out io.Writer) error {
-		invoker, err := client.FileDC(ctx, file.dc)
+		invoker, err := fileDCWithTimeout(ctx, client, file.dc)
 		if err != nil {
 			return err
 		}
@@ -263,9 +263,10 @@ func downloadAttachment(ctx context.Context, client *telegram.Client, req reques
 			builder.WithSize(file.size)
 		}
 
-		_, err = builder.Stream(ctx, out)
-
-		return err
+		return withTransferDeadline(ctx, func(ctx context.Context, progress func()) error {
+			_, err := builder.WithProgress(func(_, _ int64) { progress() }).Stream(ctx, out)
+			return err
+		})
 	})
 }
 

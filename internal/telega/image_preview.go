@@ -50,7 +50,7 @@ func downloadReactionImage(ctx context.Context, client *telegram.Client, account
 				return err
 			}
 
-			invoker, err := client.FileDC(ctx, file.dc)
+			invoker, err := fileDCWithTimeout(ctx, client, file.dc)
 			if err != nil {
 				return err
 			}
@@ -61,7 +61,11 @@ func downloadReactionImage(ctx context.Context, client *telegram.Client, account
 			}
 
 			var data imageBuffer
-			if _, err := builder.Stream(ctx, &data); err != nil {
+
+			if err := withTransferDeadline(ctx, func(ctx context.Context, progress func()) error {
+				_, err := builder.WithProgress(func(_, _ int64) { progress() }).Stream(ctx, &data)
+				return err
+			}); err != nil {
 				return err
 			}
 

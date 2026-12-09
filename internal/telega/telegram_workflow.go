@@ -2,6 +2,7 @@ package telega
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -160,6 +161,29 @@ func searchHistory(ctx context.Context, api *tg.Client, req request) ([]message,
 	}
 
 	return out, nil
+}
+
+func runHistoryRequest(ctx context.Context, api *tg.Client, req request, value *serverEvent) error {
+	ctx, cancel := context.WithTimeoutCause(ctx, historyRequestTimeout, errHistoryTimeout)
+	defer cancel()
+
+	if req.historyCtx != nil {
+		stop := context.AfterFunc(req.historyCtx, cancel)
+		defer stop()
+	}
+
+	var err error
+	if req.kind == "unread" {
+		value.log, value.anchor, err = findUnread(ctx, api, req)
+	} else {
+		value.log, err = loadHistory(ctx, api, req)
+	}
+
+	if err != nil && errors.Is(context.Cause(ctx), errHistoryTimeout) {
+		return errHistoryTimeout
+	}
+
+	return err
 }
 
 func findUnread(ctx context.Context, api *tg.Client, req request) ([]message, int, error) {

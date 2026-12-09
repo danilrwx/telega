@@ -270,8 +270,6 @@ func sendMessage(ctx context.Context, api *tg.Client, req request) (message, err
 		req.randomID = randomMessageID()
 	}
 
-	api = tg.NewClient(sendInvoker{api.Invoker()})
-
 	var (
 		response tg.UpdatesClass
 		err      error
@@ -444,12 +442,23 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 		}),
 		FilePoolSize: 1,
 		Device:       telegram.DeviceConfig{DeviceModel: "telega terminal", AppVersion: strings.TrimPrefix(cfg.version, "v")},
+		Middlewares:  []telegram.Middleware{telegram.MiddlewareFunc(telegramRPCDeadline)},
 	})
 
-	return client.Run(ctx, func(ctx context.Context) error {
+	connectCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	connectTimer := time.AfterFunc(telegramRPCTimeout, func() { cancel(errConnectTimeout) })
+	defer connectTimer.Stop()
+
+	err := client.Run(connectCtx, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
 		if err != nil {
 			return err
+		}
+
+		if !connectTimer.Stop() {
+			return errConnectTimeout
 		}
 
 		self := status.User
@@ -528,25 +537,20 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 					err = moveDialog(ctx, api, req)
 					value.page = req.page
 
-				case "history", "older", "newer", "latest", "jump", "jumpBack", "threadParent":
-					if req.historyCtx == nil {
-						value.log, err = loadHistory(ctx, api, req)
-						break
-					}
-
-					if req.historyCtx.Err() != nil {
+				case "history", "older", "newer", "latest", "jump", "jumpBack", "threadParent", "unread", "prefetch":
+					if req.historyCtx != nil && req.historyCtx.Err() != nil {
 						continue
 					}
 
-					loadCtx, cancel := context.WithCancel(ctx)
-					stop := context.AfterFunc(req.historyCtx, cancel)
-					value.log, err = loadHistory(loadCtx, api, req)
-
-					stop()
-					cancel()
-
-					if req.historyCtx.Err() != nil {
+					err = runHistoryRequest(ctx, api, req, &value)
+					if req.historyCtx != nil && req.historyCtx.Err() != nil {
 						continue
+					}
+
+					if err != nil && req.kind == "prefetch" {
+						value.text, err = err.Error(), nil
+					} else if errors.Is(err, errHistoryTimeout) {
+						return err
 					}
 				case "topics":
 					value.topics = req.topics
@@ -556,13 +560,6 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 				case "author":
 					value.author = req.author
 					value.text, value.avatar = lookupAuthor(ctx, api, req)
-				case "prefetch":
-					value.log, err = loadHistory(ctx, api, req)
-					if err != nil {
-						value.text, err = err.Error(), nil
-					}
-				case "unread":
-					value.log, value.anchor, err = findUnread(ctx, api, req)
 				case "messageSearch":
 					go func() {
 						hits, next, searchErr := searchMessages(ctx, api, req)
@@ -709,4 +706,9 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 			}
 		}
 	})
+	if errors.Is(context.Cause(connectCtx), errConnectTimeout) {
+		return errConnectTimeout
+	}
+
+	return err
 }

@@ -206,6 +206,13 @@ func localUpload(path string, forceFile bool) (*uploadAttachment, error) {
 	return upload, nil
 }
 
+type uploadProgress func()
+
+func (progress uploadProgress) Chunk(context.Context, uploader.ProgressState) error {
+	progress()
+	return nil
+}
+
 func sendAttachment(ctx context.Context, api *tg.Client, req request, caption string, entities []tg.MessageEntityClass) (tg.UpdatesClass, error) {
 	upload := req.upload
 	if upload.changed {
@@ -247,7 +254,15 @@ func sendAttachment(ctx context.Context, api *tg.Client, req request, caption st
 		return nil, errors.New("attachment changed after selection")
 	}
 
-	file, err := uploader.NewUploader(api).WithThreads(1).FromFile(ctx, f)
+	var file tg.InputFileClass
+
+	err = withTransferDeadline(ctx, func(ctx context.Context, progress func()) error {
+		var err error
+
+		file, err = uploader.NewUploader(api).WithThreads(1).WithProgress(uploadProgress(progress)).FromFile(ctx, f)
+
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

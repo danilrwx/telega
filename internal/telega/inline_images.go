@@ -298,7 +298,7 @@ func fetchInlineImage(ctx context.Context, client *telegram.Client, accountID in
 				return file.inlineData, nil
 			}
 
-			invoker, err := client.FileDC(ctx, file.dc)
+			invoker, err := fileDCWithTimeout(ctx, client, file.dc)
 			if err != nil {
 				return nil, err
 			}

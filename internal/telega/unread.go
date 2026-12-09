@@ -128,6 +128,9 @@ func (a *app) newChatMessage(e serverEvent) {
 }
 
 func markRead(ctx context.Context, api *tg.Client, req request) (unreadState, error) {
+	ctx, cancel := context.WithTimeout(ctx, historyRequestTimeout)
+	defer cancel()
+
 	if req.chat.threadID != 0 {
 		ok, err := api.MessagesReadDiscussion(ctx, &tg.MessagesReadDiscussionRequest{
 			Peer: req.chat.input, MsgID: req.chat.threadID, ReadMaxID: req.anchor,

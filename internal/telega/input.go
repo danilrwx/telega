@@ -260,7 +260,9 @@ func (a *app) handle(k key, out chan<- request) bool {
 		}
 
 		if a.disconnected && a.pending == "" && commandKey(k).text == "r" && k.name == "" {
+			a.historyReconnectAttempted = false
 			a.ask(out, request{kind: "reconnect"})
+
 			return true
 		}
 

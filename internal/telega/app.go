@@ -89,7 +89,8 @@ type app struct {
 	asFile                                         bool
 	retrySend                                      *request
 	disconnected                                   bool
-	resumeChat                                     peerKey
+	historyReconnectAttempted                      bool
+	resumeChat                                     chat
 	staged                                         *uploadAttachment
 	moreUploads                                    []stagedAttachment
 	filePicker                                     *tui.FilePicker
@@ -240,6 +241,7 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 			a.mergePage(e)
 
 			if e.kind == "history" {
+				a.historyReconnectAttempted = false
 				a.restoreDraft()
 			}
 		}
@@ -539,23 +541,25 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 				a.removeMessages(e.ids)
 			}
 		}
-	case "error", "offline":
+	case "error", "offline", "historyTimeout":
 		failedSend := a.pending == "send"
 
 		a.composing = a.composing || failedSend || a.pending == "edit" || a.imageFromCompose
-		if a.pending == "history" && a.open && e.kind != "offline" {
+		if a.pending == "history" && a.open && e.kind == "error" {
 			a.restoreDraft()
 		}
 
 		a.imageFromCompose = false
 
-		a.status, a.pending = e.text, ""
-		if e.kind == "offline" {
+		a.pending = ""
+		if e.kind != "error" {
 			a.chatLink = nil
 			clear(a.voiceTranscripts)
+			a.authorLookup, a.prefetching, a.autoReadPending, a.inlineLoading = false, false, false, false
+			a.lastAutoRead = chatPosition{}
 
 			if a.open {
-				a.resumeChat = a.chats[a.selected].key
+				a.resumeChat = a.chats[a.selected]
 				a.resumeThread, a.resumeReturnID = a.thread, a.threadReturnID
 				a.parkDraft()
 				a.resetChat()
@@ -563,10 +567,16 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 
 			a.prompt, a.qr, a.ready, a.disconnected = "", "", false, true
 			a.confirmDelete, a.linkChoices, a.selection = nil, nil, nil
-			a.open = false
-			a.status = e.text
+
+			a.open, a.status = false, e.text
+			if e.kind == "historyTimeout" && !a.historyReconnectAttempted {
+				a.historyReconnectAttempted = true
+				a.ask(out, request{kind: "reconnect"})
+			}
 		} else if failedSend {
 			a.status = "Send failed · Enter retry · " + e.text
+		} else {
+			a.status = e.text
 		}
 	}
 }
