@@ -121,6 +121,7 @@ type app struct {
 	autoReadPending             bool
 	autoReadVisible             func() bool
 	lastAutoRead                chatPosition
+	mentionRefresh              map[peerKey]chat
 	historyRoom, prefetchAnchor int
 	historyDue                  time.Time
 	historySeq                  uint64
@@ -183,6 +184,7 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 	case "qr":
 		a.qr, a.pending, a.prompt, a.status = e.text, "", "", ""
 	case "ready":
+		clear(a.mentionRefresh)
 		a.chatDirectory, a.chatDirectoryStarted, a.chatDirectoryLoading = nil, false, false
 		a.ready, a.prompt, a.qr, a.disconnected = true, "", "", false
 		a.dialogsLoaded = false
@@ -457,6 +459,15 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 		} else if i := slices.IndexFunc(a.chats, func(c chat) bool { return c.key == e.chat }); i >= 0 {
 			a.chats[i].readOutboxID = max(a.chats[i].readOutboxID, e.anchor)
 		}
+	case "readContents":
+		for _, c := range a.chats {
+			// Common message-box updates carry message IDs but no peer.
+			if c.key == e.chat || e.chat == (peerKey{}) && c.key.kind != 'c' {
+				a.queueMentionRefresh(c)
+			}
+		}
+	case "refreshMentions":
+		a.receiveMentionCounts(e.chats)
 	case "read", "markRead", "autoRead", "unreadMark":
 		if e.kind == "autoRead" {
 			a.autoReadPending = false
@@ -491,6 +502,8 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 			case "read":
 				if e.unread.inboxID >= current.inboxID {
 					current.inboxID, current.count = e.unread.inboxID, e.unread.count
+
+					a.queueMentionRefresh(a.chats[i])
 				}
 			case "markRead", "autoRead":
 				if e.unread.topID >= current.topID && e.unread.inboxID >= current.inboxID {
@@ -554,6 +567,7 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 		a.pending = ""
 		if e.kind != "error" {
 			a.chatLink = nil
+			clear(a.mentionRefresh)
 			clear(a.voiceTranscripts)
 			a.authorLookup, a.prefetching, a.autoReadPending, a.inlineLoading = false, false, false, false
 			a.lastAutoRead = chatPosition{}

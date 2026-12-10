@@ -310,6 +310,16 @@ func Run(opts Options) error {
 			presenceReady = presenceTimer.C
 		}
 
+		var (
+			mentionRequests chan<- request
+			mentionRequest  request
+		)
+
+		if len(a.mentionRefresh) > 0 {
+			mentionRequests = requests
+			mentionRequest = a.mentionRequest()
+		}
+
 		select {
 		case <-ctx.Done():
 			return nil
@@ -321,6 +331,8 @@ func Run(opts Options) error {
 			a.finishVoicePlayback(err, false)
 		case <-presenceReady:
 		case <-chatStatusTick:
+		case mentionRequests <- mentionRequest:
+			clear(a.mentionRefresh)
 		case <-historyReady:
 			a.flushChatHistory(requests)
 		case <-directoryReady:

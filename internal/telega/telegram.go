@@ -135,6 +135,7 @@ type request struct {
 	replyID, replyTopic int
 	kind                string
 	chat                chat
+	mentionPeers        []tg.InputDialogPeerClass
 	text                string
 	anchor              int
 	step                int
@@ -421,6 +422,7 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 			unread: unreadState{count: update.StillUnreadCount, inboxID: update.MaxID},
 		})
 	})
+	registerReadContentsUpdates(dispatch, events)
 	dispatch.OnDialogUnreadMark(func(ctx context.Context, _ tg.Entities, update *tg.UpdateDialogUnreadMark) error {
 		peer, ok := update.Peer.(*tg.DialogPeer)
 		if !ok || update.SavedPeerID != nil {
@@ -679,6 +681,8 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 					if err != nil && req.kind == "autoRead" {
 						value.text, err = err.Error(), nil
 					}
+				case "refreshMentions":
+					value.chats = fetchMentionCounts(ctx, api, req.mentionPeers)
 				case "send":
 					var msg message
 

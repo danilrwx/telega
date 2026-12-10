@@ -11,6 +11,7 @@ import (
 type unreadState struct {
 	count, mentions, inboxID, topID int
 	marked, pinned                  bool
+	mentionsTopID                   int
 }
 
 func dialogUnread(d *tg.Dialog) unreadState {
@@ -107,7 +108,7 @@ func (a *app) newChatMessage(e serverEvent) {
 	state.topID = msg.id
 	if !msg.out && msg.id > state.inboxID {
 		state.count++
-		if msg.mentioned {
+		if msg.mentioned && msg.id > state.mentionsTopID {
 			state.mentions++
 		}
 	}
@@ -125,6 +126,70 @@ func (a *app) newChatMessage(e serverEvent) {
 	copy(a.chats[first+1:i+1], a.chats[first:i])
 	a.chats[first] = moved
 	a.selected = slices.IndexFunc(a.chats, func(c chat) bool { return c.key == selected })
+}
+
+func registerReadContentsUpdates(dispatch tg.UpdateDispatcher, events chan<- serverEvent) {
+	dispatch.OnReadMessagesContents(func(ctx context.Context, _ tg.Entities, _ *tg.UpdateReadMessagesContents) error {
+		return emit(ctx, events, serverEvent{kind: "readContents"})
+	})
+	dispatch.OnChannelReadMessagesContents(func(ctx context.Context, _ tg.Entities, update *tg.UpdateChannelReadMessagesContents) error {
+		return emit(ctx, events, serverEvent{kind: "readContents", chat: peerKey{'c', update.ChannelID}})
+	})
+}
+
+func (a *app) queueMentionRefresh(c chat) {
+	if c.input == nil || c.unread.mentions == 0 {
+		return
+	}
+
+	if a.mentionRefresh == nil {
+		a.mentionRefresh = make(map[peerKey]chat)
+	}
+
+	a.mentionRefresh[c.key] = c
+}
+
+func (a *app) mentionRequest() request {
+	req := request{kind: "refreshMentions", mentionPeers: make([]tg.InputDialogPeerClass, 0, len(a.mentionRefresh))}
+	for _, c := range a.mentionRefresh {
+		req.mentionPeers = append(req.mentionPeers, &tg.InputDialogPeer{Peer: c.input})
+	}
+
+	return req
+}
+
+func fetchMentionCounts(ctx context.Context, api *tg.Client, peers []tg.InputDialogPeerClass) []chat {
+	ctx, cancel := context.WithTimeout(ctx, historyRequestTimeout)
+	defer cancel()
+
+	result, err := api.MessagesGetPeerDialogs(ctx, peers)
+	if err != nil {
+		return nil
+	}
+
+	counts := make([]chat, 0, len(result.Dialogs))
+	for _, dialog := range result.Dialogs {
+		if d, ok := dialog.(*tg.Dialog); ok {
+			counts = append(counts, chat{key: keyFor(d.Peer), unread: dialogUnread(d)})
+		}
+	}
+
+	return counts
+}
+
+func (a *app) receiveMentionCounts(chats []chat) {
+	for _, c := range chats {
+		i := slices.IndexFunc(a.chats, func(loaded chat) bool { return loaded.key == c.key })
+		if i < 0 {
+			continue
+		}
+
+		current := &a.chats[i].unread
+		if c.unread.topID >= max(current.topID, current.mentionsTopID) && c.unread.inboxID >= current.inboxID {
+			// A snapshot can already include messages whose live updates are still in flight.
+			current.mentions, current.mentionsTopID = c.unread.mentions, c.unread.topID
+		}
+	}
 }
 
 func markRead(ctx context.Context, api *tg.Client, req request) (unreadState, error) {
