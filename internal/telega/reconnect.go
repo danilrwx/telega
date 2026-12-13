@@ -53,6 +53,46 @@ func withTransferDeadline(ctx context.Context, transfer func(context.Context, fu
 	return err
 }
 
+// A replacement gets new channels so queued requests and late events from
+// the old route cannot cross into the new connection.
+type telegramConnection struct {
+	requests chan request
+	events   chan serverEvent
+	checks   chan noticeCheck
+	stop     context.CancelFunc
+	done     chan struct{}
+}
+
+func startTelegramConnection(ctx context.Context, previous *telegramConnection, run func(context.Context, *telegramConnection)) *telegramConnection {
+	ctx, stop := context.WithCancel(ctx)
+	c := &telegramConnection{
+		requests: make(chan request, 1),
+		events:   make(chan serverEvent, 24),
+		checks:   make(chan noticeCheck, 16),
+		stop:     stop,
+		done:     make(chan struct{}),
+	}
+
+	if previous != nil {
+		previous.stop()
+	}
+
+	go func() {
+		defer close(c.done)
+		defer stop()
+
+		if previous != nil {
+			<-previous.done
+		}
+
+		if ctx.Err() == nil {
+			run(ctx, c)
+		}
+	}()
+
+	return c
+}
+
 func runTelegram(ctx context.Context, cfg config, qr bool, requests <-chan request, events chan<- serverEvent, checks <-chan noticeCheck) {
 	for {
 		err := telegramLoop(ctx, cfg, qr, requests, events, checks)
@@ -66,6 +106,9 @@ func runTelegram(ctx context.Context, cfg config, qr bool, requests <-chan reque
 			kind, message = "historyTimeout", errHistoryTimeout.Error()
 		case errors.Is(err, errConnectTimeout):
 			message = errConnectTimeout.Error()
+			if cfg.proxy.Enabled {
+				message = "Connecting to Telegram through the proxy timed out"
+			}
 		}
 
 		if emit(ctx, events, serverEvent{kind: kind, text: message}) != nil {

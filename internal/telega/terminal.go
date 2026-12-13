@@ -30,6 +30,8 @@ type Options struct {
 type config struct {
 	session.Account
 	scratch, version string
+	proxy            proxySettings
+	proxySettingsErr error
 }
 
 const (
@@ -41,15 +43,23 @@ const (
 func Run(opts Options) error {
 	demo := opts.Demo
 
-	var startupLink *chatLinkTarget
+	var (
+		startupLink  *chatLinkTarget
+		startupProxy string
+	)
 
 	if opts.OpenLink != "" {
-		target, ok := parseChatLink(opts.OpenLink)
-		if !ok || demo {
-			return errors.New("unsupported Telegram chat link")
+		if demo {
+			return errors.New("cannot open Telegram links in demo mode")
 		}
 
-		startupLink = &target
+		if _, matched, _ := parseProxyLink(opts.OpenLink); matched {
+			startupProxy = opts.OpenLink
+		} else if target, ok := parseChatLink(opts.OpenLink); ok {
+			startupLink = &target
+		} else {
+			return errors.New("unsupported Telegram link")
+		}
 	}
 
 	in, out := int(os.Stdin.Fd()), int(os.Stdout.Fd())
@@ -102,13 +112,16 @@ func Run(opts Options) error {
 	keyDone := make(chan bool)
 	go readKeys(ctx, in, os.Stdin, keys, keyDone)
 
-	requests, events := make(chan request, 1), make(chan serverEvent, 24)
+	requests := make(chan request, 1)
+	updateEvents := make(chan serverEvent, 2)
+
+	var events chan serverEvent
 
 	if !demo {
 		go func() {
 			dialog, err := tui.CheckForUpdate(ctx, updater.App{Name: "telega", Repository: "danilrwx/telega", Version: opts.Version})
 			if err == nil && dialog != nil {
-				_ = emit(ctx, events, serverEvent{kind: "updateAvailable", updateDialog: dialog})
+				_ = emit(ctx, updateEvents, serverEvent{kind: "updateAvailable", updateDialog: dialog})
 			}
 		}()
 	}
@@ -120,7 +133,7 @@ func Run(opts Options) error {
 	a.startUpdate = func(d *tui.UpdateDialog) {
 		go func() {
 			err := installUpdate(ctx, d)
-			_ = emit(ctx, events, serverEvent{kind: "installUpdate", updateDialog: d, updateError: err})
+			_ = emit(ctx, updateEvents, serverEvent{kind: "installUpdate", updateDialog: d, updateError: err})
 		}()
 	}
 	defer a.stopVoicePlayback()
@@ -146,6 +159,17 @@ func Run(opts Options) error {
 			a.status = "Settings: " + err.Error()
 		}
 
+		var savedProxy proxySettings
+		if err := tui.ReadSettings(proxySettingsName, &savedProxy); err != nil {
+			cfg.proxySettingsErr = errors.New("could not read proxy settings; open Proxy and save the settings again")
+		} else {
+			cfg.proxy, a.proxy = savedProxy, savedProxy
+		}
+
+		if startupProxy != "" {
+			a.openProxyLink(startupProxy)
+		}
+
 		a.draftStore, err = tui.OpenDraftStore("telega")
 		if err != nil {
 			a.status = "Drafts: " + err.Error()
@@ -158,7 +182,7 @@ func Run(opts Options) error {
 	a.console = textConsole(os.Getenv("TERM"))
 	a.textReactions = textReactions(os.Getenv("TELEGA_REACTIONS"), os.Getenv("TERM"), tmuxClientTerm(ctx, os.Getenv("TMUX_PANE")))
 
-	noticeChecks := make(chan noticeCheck, 16)
+	var noticeChecks chan noticeCheck
 
 	var notices, noticeFailures chan desktopNotice
 
@@ -178,18 +202,41 @@ func Run(opts Options) error {
 	} else {
 		a.pending = "connect"
 
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
+		var connection *telegramConnection
 
-			runTelegram(ctx, cfg, opts.QR, requests, events, noticeChecks)
-		}()
+		start := func(next config) {
+			connection = startTelegramConnection(ctx, connection, func(ctx context.Context, c *telegramConnection) {
+				runTelegram(ctx, next, opts.QR, c.requests, c.events, c.checks)
+			})
+			requests, events, noticeChecks = connection.requests, connection.events, connection.checks
+		}
+
+		start(cfg)
+
+		a.applyProxy = func(p proxySettings) {
+			changed := cfg.proxySettingsErr != nil || (cfg.proxy != p && (cfg.proxy.Enabled || p.Enabled))
+			cfg.proxy, cfg.proxySettingsErr = p, nil
+
+			if !changed {
+				return
+			}
+
+			if !a.ready {
+				a.clearDraft()
+			}
+
+			a.receive(requests, serverEvent{kind: "offline"})
+			a.historyReconnectAttempted = false
+			a.pending, a.disconnected = "connect", false
+
+			start(cfg)
+		}
 
 		defer func() {
 			cancel()
 
 			select {
-			case <-done:
+			case <-connection.done:
 			case <-time.After(2 * time.Second):
 			}
 		}()
@@ -339,6 +386,8 @@ func Run(opts Options) error {
 			a.flushDirectorySearch(requests)
 		case notice := <-noticeFailures:
 			a.alertInTerminal(os.Stdout, notice)
+		case e := <-updateEvents:
+			a.receive(requests, e)
 		case e := <-events:
 			if e.kind == "notify" {
 				a.deliverNotice(os.Stdout, notices, e.notice, inTmux)
@@ -434,7 +483,7 @@ func Run(opts Options) error {
 			previewOnly := a.previewOnly
 			a.openTarget, a.openExternal, a.previewOnly = "", "", false
 
-			if !external && !previewOnly && a.tryChatLink(requests, target) {
+			if !external && !previewOnly && (a.openProxyLink(target) || a.tryChatLink(requests, target)) {
 				continue
 			}
 

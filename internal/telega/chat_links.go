@@ -367,7 +367,9 @@ func (a *app) chatLinkInput(out chan<- request, k key) {
 	case chatLinkEnter:
 		switch k.name {
 		case "enter":
-			if target, ok := parseChatLink(d.input); ok {
+			if a.openProxyLink(d.input) {
+				a.chatLink = nil
+			} else if target, ok := parseChatLink(d.input); ok {
 				a.resolveChatLink(out, target)
 			} else {
 				d.hint = "Enter a username or a t.me chat or invite link"

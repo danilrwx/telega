@@ -181,6 +181,8 @@ func escapeKey(fd int, r *bufio.Reader) key {
 			return key{name: "end"}
 		case "P", "11~":
 			return key{name: "f1"}
+		case "Q", "12~":
+			return key{name: "f2"}
 		case "200~":
 			return key{name: "paste", text: readPaste(r)}
 		}

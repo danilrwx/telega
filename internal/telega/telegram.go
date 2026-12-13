@@ -356,6 +356,15 @@ func dispatchUpdates(ctx context.Context, dispatch tg.UpdateDispatcher, onNew tg
 }
 
 func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan request, events chan<- serverEvent, checks <-chan noticeCheck) error {
+	if cfg.proxySettingsErr != nil {
+		return cfg.proxySettingsErr
+	}
+
+	resolver, err := cfg.proxy.resolver()
+	if err != nil {
+		return err
+	}
+
 	dispatch := tg.NewUpdateDispatcher()
 	loggedIn := qrlogin.OnLoginToken(dispatch)
 
@@ -439,6 +448,7 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 	})
 	client := telegram.NewClient(cfg.APIID, cfg.APIHash, telegram.Options{
 		SessionStorage: cfg.Storage,
+		Resolver:       resolver,
 		UpdateHandler: telegram.UpdateHandlerFunc(func(ctx context.Context, update tg.UpdatesClass) error {
 			return dispatchUpdates(ctx, dispatch, onNew, update)
 		}),
@@ -453,7 +463,7 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 	connectTimer := time.AfterFunc(telegramRPCTimeout, func() { cancel(errConnectTimeout) })
 	defer connectTimer.Stop()
 
-	err := client.Run(connectCtx, func(ctx context.Context) error {
+	err = client.Run(connectCtx, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
 		if err != nil {
 			return err

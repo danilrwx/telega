@@ -44,6 +44,20 @@ func (s displaySettings) rows() []string {
 	}
 }
 
+func (a *app) settingsRows() []string {
+	rows := a.display.rows()
+	if !a.demo {
+		state := "Off"
+		if a.proxy.Enabled {
+			state = "On"
+		}
+
+		rows = append(rows, "Proxy  "+state)
+	}
+
+	return rows
+}
+
 func (a *app) toggleDisplaySetting() {
 	switch a.settingsCursor {
 	case 0:

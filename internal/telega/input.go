@@ -254,7 +254,37 @@ func (a *app) handle(k key, out chan<- request) bool {
 		return true
 	}
 
+	if a.proxyDialog != nil {
+		a.proxyInput(k)
+		return true
+	}
+
+	if a.settingsOpen {
+		k = commandKey(k)
+		switch {
+		case k.name == "escape" || k.text == "S" || k.text == "q":
+			a.settingsOpen = false
+		case k.name == "up" || k.text == "k":
+			a.settingsCursor = max(0, a.settingsCursor-1)
+		case k.name == "down" || k.text == "j":
+			a.settingsCursor = min(len(a.settingsRows())-1, a.settingsCursor+1)
+		case k.name == "enter" || k.text == " ":
+			if a.settingsCursor == displaySettingsCount {
+				a.openProxyDialog()
+			} else {
+				a.toggleDisplaySetting()
+			}
+		}
+
+		return true
+	}
+
 	if !a.ready {
+		if !a.demo && (k.name == "f2" || a.prompt == "" && commandKey(k).text == "S") {
+			a.openProxyDialog()
+			return true
+		}
+
 		if k.name == "escape" {
 			return false
 		}
@@ -372,22 +402,6 @@ func (a *app) handle(k key, out chan<- request) bool {
 
 	if k.name == "f1" {
 		a.help, a.helpIndex = a.helpRows(), 0
-
-		return true
-	}
-
-	if a.settingsOpen {
-		k = commandKey(k)
-		switch {
-		case k.name == "escape" || k.text == "S" || k.text == "q":
-			a.settingsOpen = false
-		case k.name == "up" || k.text == "k":
-			a.settingsCursor = max(0, a.settingsCursor-1)
-		case k.name == "down" || k.text == "j":
-			a.settingsCursor = min(displaySettingsCount-1, a.settingsCursor+1)
-		case k.name == "enter" || k.text == " ":
-			a.toggleDisplaySetting()
-		}
 
 		return true
 	}

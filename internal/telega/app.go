@@ -26,6 +26,9 @@ type app struct {
 	display                                        displaySettings
 	settingsOpen                                   bool
 	settingsCursor                                 int
+	proxy                                          proxySettings
+	proxyDialog                                    *proxyDialog
+	applyProxy                                     func(proxySettings)
 	textReactions, console                         bool
 	pending, prompt, status, qr                    string
 	draft                                          []rune

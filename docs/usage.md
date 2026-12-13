@@ -107,9 +107,17 @@ Set `TUI_CHAT_STATUS_FILE` to a path in an existing directory to publish `unread
 
 `Ctrl+C` once is a step back, as `Esc` is; twice in a row it quits. Set `TUI_QUIT_COMMAND` for a client kept running behind a terminal multiplexer: `q` and `Esc` in the chat list then run that command in place of quitting. With `TUI_QUIT_COMMAND='tmux detach-client'` they close the tmux popup Telega is shown in, and it goes on receiving messages and counting what is unread.
 
+## Proxy
+
+Open **Settings → Proxy** with `S`, or press `F2` before signing in. Choose **SOCKS5** or **MTProto**, then enter the server, port, and credentials (optional for SOCKS5). Alternatively, choose **Import Telegram proxy link** and paste a `tg://socks`, `tg://proxy`, `https://t.me/socks`, or `https://t.me/proxy` link. Opening a supported proxy link in Telega also lets you review it before saving.
+
+Turn **Use proxy** on and select **Save**. Telega reconnects without restarting. To go back to a direct connection, turn **Use proxy** off and save; Telega keeps the proxy details. When the proxy is on, Telega does not fall back to a direct Telegram connection if the proxy fails. The proxy does not route update checks or links opened in a browser.
+
+Proxy credentials are masked in the editor and stored unencrypted in an owner-only file at `${XDG_CONFIG_HOME:-$HOME/.config}/telega-proxy/settings.json`.
+
 ## Account and data
 
-Telega connects directly to Telegram over MTProto through [gotd](https://github.com/gotd/td). It stores credentials and the reusable session in private files under `${XDG_DATA_HOME:-$HOME/.local/share}/telega`. Notifications can show the sender or chat but omit the message text.
+Telega connects to Telegram over MTProto through [gotd](https://github.com/gotd/td). It stores credentials and the reusable session in private files under `${XDG_DATA_HOME:-$HOME/.local/share}/telega`. Notifications can show the sender or chat but omit the message text.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) to build or cross-compile for the Pomera DM250. Telega is licensed under [Apache 2.0](../LICENSE).
 

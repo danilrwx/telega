@@ -100,6 +100,10 @@ func (p *screenPainter) paint(w io.Writer, a *app, cols, rows int) error {
 		keys = "r reconnect  Esc quit"
 	}
 
+	if !a.ready && !a.demo {
+		keys = "F2 proxy  " + keys
+	}
+
 	if a.ready {
 		keys = "f unread  jk move  l open  Tab archive  [/] pages  / filter  u/U unread"
 		if a.unreadOnly {
@@ -589,11 +593,11 @@ func paintDialogPopup(b *strings.Builder, popup tui.DialogPopup) {
 }
 
 func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
-	if a.updateDialog == nil && a.attachmentGallery != nil && len(a.linkChoices) == 0 && a.transcript == nil && a.chatLink == nil {
+	if a.updateDialog == nil && a.attachmentGallery != nil && len(a.linkChoices) == 0 && a.transcript == nil && a.chatLink == nil && a.proxyDialog == nil {
 		return tui.DialogPopup{}
 	}
 
-	if a.help == nil && a.updateDialog == nil && a.transcript == nil && !a.settingsOpen && a.filePicker == nil && a.textAttachmentPrompt == nil && a.attachmentTitle == "" && a.reactionAuthors == nil && len(a.confirmDelete) == 0 && a.forwardIDs == nil && a.messageSearch == nil && !a.chatPicker && !a.reactionPickerOpen && len(a.linkChoices) == 0 && a.chatActions == nil && a.pins == nil && a.pollDialog == nil && a.chatLink == nil {
+	if a.help == nil && a.updateDialog == nil && a.transcript == nil && !a.settingsOpen && a.filePicker == nil && a.textAttachmentPrompt == nil && a.attachmentTitle == "" && a.reactionAuthors == nil && len(a.confirmDelete) == 0 && a.forwardIDs == nil && a.messageSearch == nil && !a.chatPicker && !a.reactionPickerOpen && len(a.linkChoices) == 0 && a.chatActions == nil && a.pins == nil && a.pollDialog == nil && a.chatLink == nil && a.proxyDialog == nil {
 		return tui.DialogPopup{}
 	}
 
@@ -608,7 +612,7 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 		choices, dialogIndex = a.help, a.helpIndex
 	} else if a.settingsOpen {
 		dialogTitle, dialogHint, dialogStatus = "Settings", "jk choose  Enter change  Esc back", a.status
-		choices, dialogIndex = a.display.rows(), a.settingsCursor
+		choices, dialogIndex = a.settingsRows(), a.settingsCursor
 	} else if dialog := a.reactionAuthors; dialog != nil {
 		dialogTitle, dialogHint = tui.ReactionAuthorsTitle, tui.ReactionAuthorsHint
 		choices, dialogIndex, dialogStatus = dialog.Rows, dialog.Selected, dialog.Status
@@ -648,6 +652,8 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 			tui.ListDialog(dialogTitle, choices, dialogIndex, width, height, dialogStatus, dialogHint, row)
 		case a.updateDialog != nil:
 			a.updateDialog.Render(width, height, row)
+		case a.proxyDialog != nil:
+			a.proxyDialog.render(width, height, row)
 		case a.chatLink != nil:
 			title, lines, footer := a.chatLinkOverlay()
 			row(tui.Clip(title, width), true, false, false)
@@ -701,7 +707,7 @@ func (a *app) dialogPopup(cols, rows int) tui.DialogPopup {
 	}
 
 	maxWidth := tui.ListPopupWidth
-	if a.settingsOpen || a.textAttachmentPrompt != nil || len(a.confirmDelete) > 0 || a.forwardConfirm {
+	if a.settingsOpen || a.proxyDialog != nil || a.textAttachmentPrompt != nil || len(a.confirmDelete) > 0 || a.forwardConfirm {
 		maxWidth = tui.FormPopupWidth
 	}
 
