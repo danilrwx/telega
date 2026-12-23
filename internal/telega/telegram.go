@@ -446,15 +446,17 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 	dispatch.OnAnyDeleteMessages(func(ctx context.Context, _ tg.Entities, channel int64, ids []int) error {
 		return emit(ctx, events, serverEvent{kind: "delete", chat: peerKey{'c', channel}, ids: ids})
 	})
+	watch := &connectionWatch{ctx: ctx, events: events}
 	client := telegram.NewClient(cfg.APIID, cfg.APIHash, telegram.Options{
 		SessionStorage: cfg.Storage,
 		Resolver:       resolver,
 		UpdateHandler: telegram.UpdateHandlerFunc(func(ctx context.Context, update tg.UpdatesClass) error {
 			return dispatchUpdates(ctx, dispatch, onNew, update)
 		}),
-		FilePoolSize: 1,
-		Device:       telegram.DeviceConfig{DeviceModel: "telega terminal", AppVersion: strings.TrimPrefix(cfg.version, "v")},
-		Middlewares:  []telegram.Middleware{telegram.MiddlewareFunc(telegramRPCDeadline)},
+		FilePoolSize:      1,
+		Device:            telegram.DeviceConfig{DeviceModel: "telega terminal", AppVersion: strings.TrimPrefix(cfg.version, "v")},
+		Middlewares:       []telegram.Middleware{telegram.MiddlewareFunc(telegramRPCDeadline)},
+		OnConnectionState: watch.state,
 	})
 
 	connectCtx, cancel := context.WithCancelCause(ctx)
@@ -490,6 +492,8 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 		if err := emit(ctx, events, serverEvent{kind: "ready", accountID: accountID, text: userDisplayName(self), avatar: userAvatar(self)}); err != nil {
 			return err
 		}
+
+		watch.announced.Store(true)
 
 		api := client.API()
 		reactionLimit, premium := 0, false
@@ -550,19 +554,22 @@ func telegramLoop(ctx context.Context, cfg config, qrMode bool, requests <-chan 
 					value.page = req.page
 
 				case "history", "older", "newer", "latest", "jump", "jumpBack", "threadParent", "unread", "prefetch":
-					if req.historyCtx != nil && req.historyCtx.Err() != nil {
-						continue
+					if req.historyCtx == nil || req.historyCtx.Err() == nil {
+						err = runHistoryRequest(ctx, api, req, &value)
+
+						if err != nil && req.kind == "prefetch" {
+							value.text, err = err.Error(), nil
+						} else if errors.Is(err, errHistoryTimeout) {
+							return err
+						}
 					}
 
-					err = runHistoryRequest(ctx, api, req, &value)
+					// The app dropped the request and no longer waits for it, but it
+					// still waits for an answer to stop showing it as loading: send
+					// an empty one, which a stale request ID makes a no-op there.
 					if req.historyCtx != nil && req.historyCtx.Err() != nil {
-						continue
-					}
-
-					if err != nil && req.kind == "prefetch" {
-						value.text, err = err.Error(), nil
-					} else if errors.Is(err, errHistoryTimeout) {
-						return err
+						err = nil
+						value = serverEvent{kind: req.kind, chat: req.chat.key, threadID: req.chat.threadID, anchor: req.anchor, step: req.step, historyID: req.historyID}
 					}
 				case "topics":
 					value.topics = req.topics

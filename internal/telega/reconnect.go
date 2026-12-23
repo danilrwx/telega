@@ -3,6 +3,7 @@ package telega
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/bin"
@@ -115,16 +116,49 @@ func runTelegram(ctx context.Context, cfg config, qr bool, requests <-chan reque
 			return
 		}
 
-	wait:
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case req := <-requests:
-				if req.kind == "reconnect" {
-					break wait
-				}
+		if waitForReconnect(ctx, requests, events, kind, message) != nil {
+			return
+		}
+	}
+}
+
+// waitForReconnect waits until the app asks for a reconnect. A request that
+// was queued before the connection went away is answered with the same failure
+// again, so nothing the app waits for stays pending.
+func waitForReconnect(ctx context.Context, requests <-chan request, events chan<- serverEvent, kind, message string) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case req := <-requests:
+			if req.kind == "reconnect" {
+				return nil
 			}
+
+			if err := emit(ctx, events, serverEvent{kind: kind, text: message}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// connectionWatch reports a connection that gotd replaced on its own, without
+// the app asking for it: after a sleep the transport dies, gotd reconnects
+// silently, and the app is left with the chat list and history from before.
+type connectionWatch struct {
+	ctx       context.Context
+	events    chan<- serverEvent
+	announced atomic.Bool
+	dropped   atomic.Bool
+}
+
+func (w *connectionWatch) state(state telegram.ConnectionState) {
+	switch state {
+	case telegram.ConnectionStateDisconnected:
+		w.dropped.Store(true)
+	case telegram.ConnectionStateReady:
+		if w.dropped.CompareAndSwap(true, false) && w.announced.Load() {
+			go func() { _ = emit(w.ctx, w.events, serverEvent{kind: "reconnected"}) }()
 		}
 	}
 }

@@ -199,6 +199,8 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 		a.accountID, a.accountName = e.accountID, e.text
 		a.rememberAvatar(peerKey{'u', e.accountID}, e.avatar)
 		a.ask(out, request{kind: "chats", page: dialogPage{folder: a.dialogPage.folder, cursor: a.dialogPage.cursor, filter: a.dialogPage.filter}})
+	case "reconnected":
+		a.receiveReconnected(out)
 	case "dialogFilters":
 		a.receiveDialogFilters(out, e.dialogFilters)
 	case "chats":
@@ -596,6 +598,46 @@ func (a *app) receive(out chan<- request, e serverEvent) {
 			a.status = e.text
 		}
 	}
+}
+
+// staleAfterReconnect reports whether the app can ask again for an operation
+// that the old connection may have carried away: chat lists and history.
+func staleAfterReconnect(kind string) bool {
+	switch kind {
+	case "chats", "archiveChat", "topics", "discussion", "threadParent",
+		"history", "older", "newer", "latest", "jump", "jumpBack", "unread":
+		return true
+	}
+
+	return false
+}
+
+// receiveReconnected refreshes the chat list and the open chat after gotd
+// reconnected without the app asking: everything shown was loaded before the
+// connection died, and a request in flight may have no answer coming.
+func (a *app) receiveReconnected(out chan<- request) {
+	if a.demo || !a.ready || a.pending != "" && !staleAfterReconnect(a.pending) {
+		return
+	}
+
+	clear(a.mentionRefresh)
+	a.chatDirectory, a.chatDirectoryStarted, a.chatDirectoryLoading = nil, false, false
+	a.authorLookup, a.prefetching, a.autoReadPending = false, false, false
+	a.lastAutoRead = chatPosition{}
+
+	if a.pending != "" {
+		a.cancelHistory()
+		a.pending = ""
+	}
+
+	if a.open && len(a.chats) > 0 && a.selected < len(a.chats) {
+		a.resumeChat = a.currentChat()
+		a.resumeThread, a.resumeReturnID = a.thread, a.threadReturnID
+	} else {
+		a.resumeChat, a.resumeThread = chat{}, nil
+	}
+
+	a.ask(out, request{kind: "chats", page: dialogPage{folder: a.dialogPage.folder, cursor: a.dialogPage.cursor, filter: a.dialogPage.filter}})
 }
 
 func (a *app) replaceLoadedMessage(i int, msg message) {

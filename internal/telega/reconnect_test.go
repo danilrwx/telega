@@ -124,3 +124,85 @@ func TestHistoryTimeoutReconnectsAndReopensChat(t *testing.T) {
 		t.Fatal("a second timeout should stop automatic attempts and leave the manual reconnect available")
 	}
 }
+
+func TestConnectionWatchReportsSilentReconnect(t *testing.T) {
+	events := make(chan serverEvent, 1)
+	w := &connectionWatch{ctx: t.Context(), events: events}
+
+	w.state(telegram.ConnectionStateConnecting)
+	w.state(telegram.ConnectionStateReady)
+	w.announced.Store(true)
+
+	select {
+	case e := <-events:
+		t.Fatalf("the first connection is not a reconnect, got %+v", e)
+	default:
+	}
+
+	w.state(telegram.ConnectionStateDisconnected)
+	w.state(telegram.ConnectionStateConnecting)
+	w.state(telegram.ConnectionStateReady)
+
+	select {
+	case e := <-events:
+		if e.kind != "reconnected" {
+			t.Fatalf("expected a reconnect event, got %q", e.kind)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a connection replaced after a drop should be reported")
+	}
+}
+
+func TestRequestsQueuedBeforeOfflineAreAnswered(t *testing.T) {
+	requests := make(chan request, 2)
+	events := make(chan serverEvent, 2)
+
+	requests <- request{kind: "history"}
+
+	requests <- request{kind: "reconnect"}
+
+	if err := waitForReconnect(t.Context(), requests, events, "offline", "lost connection"); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case e := <-events:
+		if e.kind != "offline" || e.text != "lost connection" {
+			t.Fatalf("a queued request should be answered with the failure again, got %+v", e)
+		}
+	default:
+		t.Fatal("a request queued before the reconnect should not be dropped silently")
+	}
+}
+
+func TestSilentReconnectRefreshesChatsAndOpenChat(t *testing.T) {
+	c := chat{key: peerKey{'u', 8}, input: &tg.InputPeerUser{UserID: 8}}
+	out := make(chan request, 1)
+	a := app{ready: true, open: true, chats: []chat{c}, pending: "history"}
+
+	a.receive(out, serverEvent{kind: "reconnected"})
+
+	req := <-out
+	if req.kind != "chats" || a.pending != "chats" {
+		t.Fatalf("expected the chat list to be reloaded, got %+v with pending %q", req, a.pending)
+	}
+
+	a.receive(out, serverEvent{kind: "chats"})
+
+	reopened := <-out
+	if reopened.kind != "history" || reopened.chat.key != c.key {
+		t.Fatalf("expected the open chat to be reloaded, got %+v", reopened)
+	}
+}
+
+func TestSilentReconnectLeavesOtherOperationsAlone(t *testing.T) {
+	c := chat{key: peerKey{'u', 8}, input: &tg.InputPeerUser{UserID: 8}}
+	out := make(chan request, 1)
+	a := app{ready: true, open: true, chats: []chat{c}, pending: "send"}
+
+	a.receive(out, serverEvent{kind: "reconnected"})
+
+	if len(out) != 0 || a.pending != "send" {
+		t.Fatalf("a send in flight should not be replaced: pending %q, queued %d", a.pending, len(out))
+	}
+}
